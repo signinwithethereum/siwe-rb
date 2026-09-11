@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] — 2026-09-11
+
+- Replace the `eth` runtime dependency with `keccak` and Ruby OpenSSL for EOA signer recovery, EIP-55 checksums, EIP-191 hashing, and smart-wallet ABI encoding. This removes `rbsecp256k1` and its conflicting build-tool dependencies from installations such as Discourse.
+- Default to `Siwe::Adapter::OpenSSL`; remove `Siwe::Adapter::EthGem`. Custom adapters should raise `Siwe::Crypto::SignatureError` for recovery failures. Message verification APIs and smart-wallet chain binding are unchanged.
+- Signing with `eth` now requires an explicit application dependency. Package smoke tests and the regular test suite no longer depend on it.
+- Preserve EOA verification of raw binary signatures and `0X`-prefixed hex. Malformed contract-signature hex now returns `:invalid_signature` without calling RPC; odd-length hex is rejected instead of implicitly left-padded.
+- Propagate OpenSSL configuration errors instead of reporting them as invalid signatures.
+
 ## [0.2.0] — 2026-05-26
 
 Spec-conformance pass. Several behaviour changes; the only one that breaks API contract is the strict chain-id requirement on the smart-wallet path (3).

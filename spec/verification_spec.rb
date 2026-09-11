@@ -28,6 +28,21 @@ def verify_kwargs_for(vec)
 end
 
 RSpec.describe "EOA signature verification" do
+  describe "signature input formats" do
+    let(:vector) { load_vectors("verification", "verification_positive").fetch("example message") }
+    let(:message) { build_message_from_vector(vector) }
+
+    it "verifies the official signature with an uppercase hex prefix" do
+      signature = vector["signature"].sub("0x", "0X")
+      expect(message.verify(signature: signature, domain: message.domain, nonce: message.nonce)).to be_success
+    end
+
+    it "verifies the official signature as raw binary bytes" do
+      signature = [vector["signature"].delete_prefix("0x")].pack("H*")
+      expect(message.verify(signature: signature, domain: message.domain, nonce: message.nonce)).to be_success
+    end
+  end
+
   describe "verification_positive vectors" do
     load_vectors("verification", "verification_positive").each do |name, vec|
       it name do

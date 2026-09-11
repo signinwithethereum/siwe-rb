@@ -8,7 +8,7 @@ Gem::Specification.new do |spec|
   spec.authors = ["EthID.org"]
   spec.email   = ["jalil@ethfollow.xyz"]
 
-  spec.summary = "Sign-In with Ethereum (EIP-4361) for Ruby"
+  spec.summary = "Sign in with Ethereum (EIP-4361) for Ruby"
   spec.description = "EIP-4361 message construction, parsing, and signature verification, " \
                      "with built-in support for ERC-1271 and EIP-6492 smart contract wallets."
   spec.homepage    = "https://github.com/signinwithethereum/siwe-rb"
@@ -21,7 +21,7 @@ Gem::Specification.new do |spec|
   spec.metadata["rubygems_mfa_required"] = "true"
 
   spec.files = Dir.chdir(File.expand_path(__dir__)) do
-    `git ls-files -z`.split("\x0").reject do |f|
+    (`git ls-files -z`.split("\x0") + Dir["lib/**/*.rb"]).uniq.reject do |f|
       f == __FILE__ ||
         f.start_with?("spec/", "test/", "features/", "bin/", "gems/", "script/") ||
         f.match?(/\A\.(?:git|github|rubocop|ruby-version|rspec)/)
@@ -29,5 +29,5 @@ Gem::Specification.new do |spec|
   end
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "eth", ">= 0.5.11", "< 1.0"
+  spec.add_dependency "keccak", "~> 1.3"
 end

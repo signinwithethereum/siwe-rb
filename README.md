@@ -1,6 +1,6 @@
 # siwe-rb
 
-Sign-In with Ethereum (EIP-4361) for Ruby — message construction, parsing, and signature verification, with built-in support for ERC-1271 and EIP-6492 smart contract wallets.
+Sign in with Ethereum (EIP-4361) for Ruby — message construction, parsing, and signature verification, with built-in support for ERC-1271 and EIP-6492 smart contract wallets.
 
 `siwe-rb` is the Ruby companion to the [TypeScript](https://github.com/signinwithethereum/siwe), [Python](https://github.com/signinwithethereum/siwe-py), and [Rust](https://github.com/signinwithethereum/siwe-rs) implementations under the [@signinwithethereum](https://github.com/signinwithethereum) organisation. It runs against the same shared test-vector suite.
 
@@ -8,18 +8,26 @@ Sign-In with Ethereum (EIP-4361) for Ruby — message construction, parsing, and
 
 ```ruby
 # Gemfile
-gem "siwe-rb", "~> 0.1"
+gem "siwe-rb", "~> 0.3.0"
 ```
 
 ```ruby
 require "siwe"
 ```
 
-Requires Ruby ≥ 3.3.
+Requires Ruby ≥ 3.3 with OpenSSL secp256k1 support. The only external runtime
+dependency is `keccak`; verification does not require `eth` or `rbsecp256k1`.
+
+For hosts that install gems with `--ignore-dependencies` (including Discourse
+plugins), install and activate `keccak` before `siwe-rb`.
 
 ## Usage
 
 ### Construct and sign a message
+
+Signing is usually performed by the user’s wallet. This Ruby signing example
+uses the optional `eth` gem, which you must add to your own Gemfile to run it.
+`siwe-rb` itself only verifies signatures.
 
 ```ruby
 require "siwe"
@@ -90,6 +98,16 @@ custom_rpc = MyOwnRpcClient.new(...)
 config     = Siwe::Config.new(rpc: custom_rpc)
 message.verify!(signature: sig, domain: domain, nonce: nonce, config: config)
 ```
+
+### Crypto adapters
+
+The default adapter is `Siwe::Adapter::OpenSSL`. Custom adapters still implement
+`verify_message(message, signature)` and return the recovered EIP-55 address.
+Raise `Siwe::Crypto::SignatureError` for a bad signature so verification can try
+the smart-wallet fallback; unexpected exceptions propagate to the caller.
+
+Version 0.3 removes `Siwe::Adapter::EthGem`. Applications that sign with `eth`
+must declare it themselves; ordinary verification callers need no API changes.
 
 ### Error handling
 

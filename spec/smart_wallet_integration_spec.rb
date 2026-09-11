@@ -33,17 +33,14 @@ RSpec.describe "Smart-wallet verification (live RPC)", :live_rpc do
   end
 
   describe "EOA via universal validator" do
-    it "verifies a fresh EOA signature even when forced through the smart-wallet path" do
-      key = Eth::Key.new
+    it "verifies an official EOA signature even when forced through the smart-wallet path" do
+      vec = load_vectors("verification", "verification_positive").fetch("example message")
       msg = Siwe::Message.new(
-        domain: "example.com",
-        address: key.address.to_s,
-        uri: "https://example.com",
-        chain_id: 1,
-        nonce: "abcd1234",
-        issued_at: "2024-01-01T00:00:00Z"
+        domain: vec["domain"], address: vec["address"], uri: vec["uri"],
+        chain_id: vec["chainId"], nonce: vec["nonce"], issued_at: vec["issuedAt"],
+        statement: vec["statement"], expiration_time: vec["expirationTime"]
       )
-      sig = key.personal_sign(msg.prepare_message)
+      sig = vec["signature"]
 
       # Verify directly via the universal validator (bypassing the EOA short-circuit).
       result = Siwe::SmartWallet.verify(rpc: rpc, address: msg.address, message: msg.prepare_message, signature: sig)

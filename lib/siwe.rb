@@ -10,6 +10,7 @@ module Siwe
   autoload :Parser,      "siwe/parser"
   autoload :Message,     "siwe/message"
   autoload :Config,      "siwe/config"
+  autoload :Crypto,      "siwe/crypto"
   autoload :Adapter,     "siwe/adapter"
   autoload :Rpc,         "siwe/rpc"
   autoload :SmartWallet, "siwe/smart_wallet"

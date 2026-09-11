@@ -10,7 +10,7 @@ require_relative "response"
 require_relative "util"
 
 module Siwe
-  # An EIP-4361 Sign-In with Ethereum message.
+  # An EIP-4361 Sign in with Ethereum message.
   # Construct via `Siwe::Message.new(**fields)` or parse via `Siwe::Message.parse(string)`.
   # Render via `#prepare_message` (alias `#to_eip4361`, `#to_s`).
   class Message
@@ -176,19 +176,25 @@ module Siwe
       recovered = recover_eoa(signature, cfg)
       return if recovered && recovered.downcase == @address.downcase
 
+      # EOA recovery also accepts binary signatures. Contract signatures use
+      # hex of arbitrary byte length, including zero. Reject malformed hex
+      # here so the ABI encoder cannot leak an ArgumentError from #verify.
+      unless signature.is_a?(String) && signature.b.match?(/\A(?:0[xX])?(?:[0-9a-fA-F]{2})*\z/)
+        raise Error.new(ErrorType::INVALID_SIGNATURE, expected: "hex-encoded signature", received: signature.inspect)
+      end
+
       # EOA recovery failed or address mismatch — try smart-wallet path if configured.
       return if smart_wallet_valid?(signature, cfg)
 
       raise Error.new(ErrorType::INVALID_SIGNATURE, expected: @address, received: recovered.to_s)
     end
 
-    # Errors specific to signature recovery failures from the `eth` gem. Other
+    # Errors specific to signature recovery failures. Other
     # exceptions (e.g. an adapter raising on misconfiguration, network errors)
     # are intentionally not rescued — they signal programmer error or transport
     # failure, not "this signature is bad".
     EOA_RECOVERY_ERRORS = [
-      Eth::Signature::SignatureError,
-      Eth::Chain::ReplayProtectionError,
+      Crypto::SignatureError,
       ArgumentError,
       TypeError
     ].freeze

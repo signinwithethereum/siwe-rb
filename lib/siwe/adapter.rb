@@ -1,22 +1,18 @@
 # frozen_string_literal: true
 
-require "eth"
-
-require_relative "error"
-require_relative "error_type"
+require_relative "crypto"
 
 module Siwe
   module Adapter
-    # Default crypto adapter using the eth gem. The verification path only needs
-    # signer recovery — any object implementing `#verify_message(message, signature)`
-    # returning the recovered EIP-55 address can be plugged in via Config.new(adapter:).
-    class EthGem
+    # Recover the signer using Ruby's OpenSSL bindings and Keccak.
+    # A custom adapter implements #verify_message(message, signature), returns
+    # an EIP-55 address, and raises Crypto::SignatureError for invalid signatures.
+    class OpenSSL
       def verify_message(message, signature)
-        public_key = Eth::Signature.personal_recover(message, signature)
-        Eth::Util.public_key_to_address(public_key).to_s
+        Crypto.recover_address(message, signature)
       end
     end
 
-    DEFAULT = EthGem.new
+    DEFAULT = OpenSSL.new
   end
 end

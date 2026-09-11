@@ -4,7 +4,7 @@ require "ipaddr"
 require "securerandom"
 require "time"
 require "date"
-require "eth"
+require_relative "crypto"
 
 module Siwe
   module Util
@@ -58,12 +58,10 @@ module Siwe
     end
 
     def valid_address?(addr)
-      return false if addr.nil? || addr.empty?
-
-      Eth::Address.new(addr)
-      true
-    rescue StandardError
-      false
+      case address_case(addr)
+      when :lower, :upper, :checksum then true
+      else false
+      end
     end
 
     def address_case(addr)
@@ -78,9 +76,7 @@ module Siwe
     end
 
     def checksum_address(addr)
-      Eth::Address.new(addr).to_s
-    rescue StandardError
-      nil
+      Crypto.checksum_address(addr)
     end
 
     # Validate an RFC 3986 authority: [userinfo "@"] host [":" port].

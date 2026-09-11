@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "eth"
+require_relative "crypto"
 
 require_relative "eip6492"
 require_relative "error"
@@ -23,14 +23,11 @@ module Siwe
     # Returns true (valid) or false (validator returned non-1).
     # Re-raises Siwe::Error from the rpc client on transport errors.
     def verify(rpc:, address:, message:, signature:) # rubocop:disable Naming/PredicateMethod
-      hash_hex = bin_to_hex(eip191_hash(message))
+      digest = eip191_hash(message)
       sig_hex = strip_hex_prefix(signature)
 
-      args = Eth::Abi.encode(
-        %w[address bytes32 bytes],
-        [address, Eth::Util.hex_to_bin(hash_hex), Eth::Util.hex_to_bin(sig_hex)]
-      )
-      data = "0x#{Eip6492::VALIDATOR_BYTECODE}#{Eth::Util.bin_to_hex(args)}"
+      args = Crypto.abi_encode_validator_args(address, digest, sig_hex)
+      data = "0x#{Eip6492::VALIDATOR_BYTECODE}#{args}"
 
       result = rpc.eth_call(to: nil, data: data)
       result_indicates_valid?(result)
@@ -38,8 +35,7 @@ module Siwe
 
     # Hash a message per EIP-191 (`personal_sign`). Returns binary keccak256.
     def eip191_hash(message)
-      prefixed = Eth::Signature.prefix_message(message)
-      Eth::Util.keccak256(prefixed)
+      Crypto.eip191_hash(message)
     end
 
     # Validator returns 0x01 (possibly zero-padded to 32 bytes) for valid,

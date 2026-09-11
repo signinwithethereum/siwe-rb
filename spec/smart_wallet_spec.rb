@@ -148,16 +148,17 @@ RSpec.describe Siwe::Message do
     end
 
     it "skips RPC entirely when EOA recovery succeeds (matches signer)" do
-      key = Eth::Key.new
+      vec = load_vectors("verification", "verification_positive").fetch("example message")
       eoa_msg = Siwe::Message.new(
-        domain: "example.com", address: key.address.to_s, uri: "https://example.com",
-        chain_id: 1, nonce: "abcd1234", issued_at: "2024-01-01T00:00:00Z"
+        domain: vec["domain"], address: vec["address"], uri: vec["uri"],
+        chain_id: vec["chainId"], nonce: vec["nonce"], issued_at: vec["issuedAt"],
+        statement: vec["statement"], expiration_time: vec["expirationTime"]
       )
-      sig = key.personal_sign(eoa_msg.prepare_message)
+      sig = vec["signature"]
       rpc = FakeRpc.new(result: "0x01")
       cfg = Siwe::Config.new(rpc: rpc)
 
-      eoa_msg.verify!(signature: sig, domain: "example.com", nonce: "abcd1234", config: cfg)
+      eoa_msg.verify!(signature: sig, domain: eoa_msg.domain, nonce: eoa_msg.nonce, config: cfg)
       expect(rpc.calls).to be_empty
     end
 
@@ -184,6 +185,60 @@ RSpec.describe Siwe::Message do
       expect do
         msg.verify!(signature: "0x#{"ab" * 65}", domain: "localhost:4361", nonce: "FbYd6TNB4m0IUHDG7")
       end.to raise_error(Siwe::Error) { |e| expect(e.type).to eq(:invalid_signature) }
+    end
+
+    it "returns :invalid_signature for malformed hex without calling RPC" do
+      rpc = FakeRpc.new(result: "0x01", chain_id: 1)
+      cfg = Siwe::Config.new(rpc: rpc)
+
+      ["0xabc", "0xzz", "0xdeadbeef\n", "\xff".b, 123].each do |signature|
+        response = msg.verify(signature: signature, domain: msg.domain, nonce: msg.nonce, config: cfg)
+        expect(response).to be_failure
+        expect(response.error.type).to eq(:invalid_signature)
+        expect do
+          msg.verify!(signature: signature, domain: msg.domain, nonce: msg.nonce, config: cfg)
+        end.to raise_error(Siwe::Error) { |e| expect(e.type).to eq(:invalid_signature) }
+      end
+      expect(rpc.calls).to be_empty
+    end
+
+    it "allows empty signature bytes for contract-wallet verification" do
+      rpc = FakeRpc.new(result: "0x01", chain_id: 1)
+      cfg = Siwe::Config.new(rpc: rpc)
+
+      expect(msg.verify(signature: "0x", domain: msg.domain, nonce: msg.nonce, config: cfg)).to be_success
+      expect(rpc.calls.length).to eq(1)
+    end
+
+    it "ABI-encodes uppercase-prefixed contract signatures without changing their bytes" do
+      rpc = FakeRpc.new(result: "0x01", chain_id: 1)
+      cfg = Siwe::Config.new(rpc: rpc)
+
+      %w[0xdeadbeef 0Xdeadbeef].each do |signature|
+        expect(msg.verify(signature: signature, domain: msg.domain, nonce: msg.nonce, config: cfg)).to be_success
+      end
+      expect(rpc.calls[0][:data]).to eq(rpc.calls[1][:data])
+    end
+
+    it "falls back when a custom adapter raises the signature error" do
+      adapter = Object.new
+      def adapter.verify_message(*) = raise Siwe::Crypto::SignatureError, "invalid recovery"
+      rpc = FakeRpc.new(result: "0x01", chain_id: 1)
+      cfg = Siwe::Config.new(adapter: adapter, rpc: rpc)
+
+      expect(msg.verify(signature: "0xdeadbeef", domain: msg.domain, nonce: msg.nonce, config: cfg)).to be_success
+      expect(rpc.calls.length).to eq(1)
+    end
+
+    it "propagates unexpected adapter and RPC exceptions" do
+      adapter = Object.new
+      def adapter.verify_message(*) = raise "adapter misconfigured"
+      rpc = FakeRpc.new(raise_error: ArgumentError.new("RPC misconfigured"), chain_id: 1)
+      [Siwe::Config.new(adapter: adapter), Siwe::Config.new(rpc: rpc)].each do |cfg|
+        expect do
+          msg.verify(signature: "0xdeadbeef", domain: msg.domain, nonce: msg.nonce, config: cfg)
+        end.to raise_error(/misconfigured/)
+      end
     end
 
     it "raises :invalid_signature_chain_id when RPC chain doesn't match message chain" do
