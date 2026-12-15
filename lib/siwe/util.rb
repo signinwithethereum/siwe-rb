@@ -18,7 +18,7 @@ module Siwe
       [Tt]
       (?:[01]\d|2[0-3]):
       [0-5]\d:
-      (?:[0-5]\d|60)
+      [0-5]\d
       (?:\.\d+)?
       (?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)
       \z
@@ -43,18 +43,22 @@ module Siwe
     end
 
     def valid_iso8601?(str)
-      return false if str.nil? || str.empty?
+      !parse_iso8601(str).nil?
+    end
+
+    # Time.iso8601 alone can normalize invalid calendar dates.
+    def parse_iso8601(str)
+      return unless str.is_a?(String)
 
       m = ISO8601_REGEX.match(str)
-      return false if m.nil?
+      return unless m
 
       year, month, day = m[:date].split("-").map(&:to_i)
-      return false unless Date.valid_date?(year, month, day)
+      return unless Date.valid_date?(year, month, day, Date::GREGORIAN)
 
       Time.iso8601(str)
-      true
     rescue ArgumentError
-      false
+      nil
     end
 
     def valid_address?(addr)

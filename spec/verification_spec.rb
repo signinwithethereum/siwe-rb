@@ -143,6 +143,51 @@ RSpec.describe "EOA signature verification" do
     end
   end
 
+  describe "timestamp validation" do
+    let(:vector) { load_vectors("verification", "verification_positive").fetch("example message") }
+    let(:params) { verify_kwargs_for(vector) }
+
+    %w[issuedAt expirationTime notBefore].each do |field|
+      it "validates the current #{field} before signature recovery" do
+        stamp = +"2024-02-29T12:00:00Z"
+        msg = build_message_from_vector(vector.merge(field => stamp))
+        expect(Siwe.config.adapter).not_to receive(:verify_message)
+        ["not-a-date", "2024-02-30T12:00:00Z", "2024-02-29T12:00:00Z\n ", ""].each do |invalid|
+          stamp.replace(invalid)
+          expect(msg.verify(**params).error.type).to eq(:invalid_time_format)
+        end
+      end
+
+      it "rejects a boolean #{field} at construction" do
+        expect { build_message_from_vector(vector.merge(field => false)) }.to raise_error(Siwe::Error)
+      end
+    end
+
+    it "rejects invalid explicit clocks" do
+      msg = build_message_from_vector(vector)
+      [false, 0, "", "2024-02-30T12:00:00Z", "2016-12-31T23:59:60Z"].each do |invalid|
+        expect(msg.verify(**params, time: invalid).error.type).to eq(:invalid_time_format)
+      end
+    end
+
+    it "includes the start of the validity interval with a timezone offset" do
+      msg = build_message_from_vector(vector.merge("notBefore" => "2024-02-29T13:00:00+01:00"))
+      adapter = double(verify_message: msg.address)
+      config = Siwe::Config.new(adapter: adapter)
+      expect(msg.verify(**params, time: "2024-02-29T12:00:00Z", config: config)).to be_success
+    end
+
+    it "preserves fractional bounds and lowercase time delimiters" do
+      msg = build_message_from_vector(vector.merge("notBefore" => "2024-02-29t12:00:00.0000000001z",
+                                                   "expirationTime" => "2024-02-29T13:00:00.0000000002+01:00"))
+      config = Siwe::Config.new(adapter: double(verify_message: msg.address))
+      check = ->(time) { msg.verify(**params, time: time, config: config) }
+      expect(check.call("2024-02-29T12:00:00Z").error.type).to eq(:not_yet_valid_message)
+      expect(check.call("2024-02-29T12:00:00.0000000001Z")).to be_success
+      expect(check.call("2024-02-29T12:00:00.0000000002Z").error.type).to eq(:expired_message)
+    end
+  end
+
   describe "expiration boundary" do
     let(:msg) do
       Siwe::Message.new(

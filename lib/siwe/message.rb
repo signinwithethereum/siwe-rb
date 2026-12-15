@@ -47,7 +47,7 @@ module Siwe
       @version = version
       @chain_id = coerce_chain_id(chain_id)
       @nonce = nonce || Util.generate_nonce
-      @issued_at = issued_at || Time.now.utc.iso8601
+      @issued_at = issued_at.nil? ? Time.now.utc.iso8601 : issued_at
       @expiration_time = expiration_time
       @not_before = not_before
       @request_id = request_id
@@ -154,18 +154,23 @@ module Siwe
     end
     # rubocop:enable Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Metrics/AbcSize
 
+    def timestamp!(value)
+      Util.parse_iso8601(value) ||
+        raise(Error.new(ErrorType::INVALID_TIME_FORMAT, expected: "RFC 3339 timestamp", received: value.inspect))
+    end
+
     def check_temporal!(time_str)
-      check_at = time_str ? Time.iso8601(time_str) : Time.now.utc
-      # `expiration-time` is the instant the message becomes invalid (ERC-4361). Reject at
-      # the boundary too — matches TS/Python/Rust which all use check_time >= expiration.
-      if @expiration_time && Time.iso8601(@expiration_time) <= check_at
+      # Strings can change even after the containing Message is frozen.
+      timestamp!(@issued_at)
+      expires = timestamp!(@expiration_time) unless @expiration_time.nil?
+      starts = timestamp!(@not_before) unless @not_before.nil?
+      check_at = time_str.nil? ? Time.now.utc : timestamp!(time_str)
+      if expires && expires <= check_at
         raise Error.new(ErrorType::EXPIRED_MESSAGE, expected: @expiration_time, received: check_at.iso8601)
       end
-      return unless @not_before && Time.iso8601(@not_before) > check_at
+      return unless starts && starts > check_at
 
       raise Error.new(ErrorType::NOT_YET_VALID_MESSAGE, expected: @not_before, received: check_at.iso8601)
-    rescue ArgumentError => e
-      raise Error.new(ErrorType::INVALID_TIME_FORMAT, message: e.message)
     end
 
     def check_signature!(signature, cfg)
@@ -173,7 +178,8 @@ module Siwe
         raise Error.new(ErrorType::INVALID_PARAMS, expected: "non-empty signature", received: signature.inspect)
       end
 
-      recovered = recover_eoa(signature, cfg)
+      text = prepare_message
+      recovered = recover_eoa(signature, cfg, text)
       return if recovered && recovered.downcase == @address.downcase
 
       # EOA recovery also accepts binary signatures. Contract signatures use
@@ -184,7 +190,7 @@ module Siwe
       end
 
       # EOA recovery failed or address mismatch — try smart-wallet path if configured.
-      return if smart_wallet_valid?(signature, cfg)
+      return if smart_wallet_valid?(signature, cfg, text)
 
       raise Error.new(ErrorType::INVALID_SIGNATURE, expected: @address, received: recovered.to_s)
     end
@@ -200,18 +206,18 @@ module Siwe
     ].freeze
     private_constant :EOA_RECOVERY_ERRORS
 
-    def recover_eoa(signature, cfg)
-      cfg.adapter.verify_message(prepare_message, signature)
+    def recover_eoa(signature, cfg, text)
+      cfg.adapter.verify_message(text, signature)
     rescue *EOA_RECOVERY_ERRORS
       nil
     end
 
-    def smart_wallet_valid?(signature, cfg)
+    def smart_wallet_valid?(signature, cfg, text)
       rpc = resolve_rpc(cfg)
       return false if rpc.nil?
 
       check_chain_id_match!(rpc)
-      SmartWallet.verify(rpc: rpc, address: @address, message: prepare_message, signature: signature)
+      SmartWallet.verify(rpc: rpc, address: @address, message: text, signature: signature)
     end
 
     def resolve_rpc(cfg)
@@ -300,7 +306,12 @@ module Siwe
     end
 
     def roundtrip_validate!
-      Parser.parse(prepare_message)
+      fields = Parser.parse(prepare_message).fetch(:fields)
+      %i[issued_at expiration_time not_before].each do |field|
+        next if fields[field] == public_send(field)
+
+        raise Error.new(ErrorType::INVALID_TIME_FORMAT, expected: field.to_s)
+      end
     rescue Error => e
       raise Error.new(e.type, expected: e.expected, received: e.received,
                               message: "Constructed message fails to parse: #{e.message}")
