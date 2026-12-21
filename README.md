@@ -60,13 +60,17 @@ message.warnings  # => [] (e.g. ["address is not EIP-55 checksummed - 0x…"])
 
 ### Verify a signature
 
-`verify` returns a `Siwe::Response`; `verify!` raises a `Siwe::Error` on failure.
+`verify` returns a `Siwe::Response`. On failure, `verify!` raises a `Siwe::Error`.
+Load `expected_nonce` from the server's pending challenge and consume it
+atomically on success before granting a session. Verification rechecks
+`issued_at`, both optional bounds and the optional `time` override. Invalid
+timestamps, including unsupported leap seconds, return `:invalid_time_format`.
 
 ```ruby
 response = message.verify(
   signature: signature,
   domain:    "example.com",
-  nonce:     message.nonce
+  nonce:     expected_nonce
 )
 
 if response.success?
@@ -76,7 +80,7 @@ else
 end
 
 # or, idiomatic Ruby:
-message.verify!(signature: signature, domain: "example.com", nonce: message.nonce)
+message.verify!(signature: signature, domain: "example.com", nonce: expected_nonce)
 ```
 
 ### Smart-wallet support (ERC-1271, EIP-6492)
@@ -88,7 +92,7 @@ Siwe.configure do |c|
   c.rpc_url = ENV["ETH_RPC_URL"]   # e.g. https://ethereum-rpc.publicnode.com
 end
 
-message.verify!(signature: sig, domain: "example.com", nonce: message.nonce)
+message.verify!(signature: sig, domain: "example.com", nonce: expected_nonce)
 ```
 
 You can also pass an RPC client per call, or inject your own client (anything responding to `eth_call(to:, data:, block:)`):
