@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.1] — 2026-12-21
+
+- Revalidate SIWE timestamps at verification time and preserve fractional precision at the validity boundaries. Invalid calendar dates and unsupported leap seconds are rejected.
+- Use the same signed text for account and contract wallet verification.
+
 ## [0.3.0] — 2026-09-11
 
 - Replace the `eth` runtime dependency with `keccak` and Ruby OpenSSL for EOA signer recovery, EIP-55 checksums, EIP-191 hashing, and smart-wallet ABI encoding. This removes `rbsecp256k1` and its conflicting build-tool dependencies from installations such as Discourse.
