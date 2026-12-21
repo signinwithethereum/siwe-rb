@@ -4,6 +4,8 @@ Sign in with Ethereum (EIP-4361) for Ruby — message construction, parsing, and
 
 `siwe-rb` is the Ruby companion to the [TypeScript](https://github.com/signinwithethereum/siwe), [Python](https://github.com/signinwithethereum/siwe-py), and [Rust](https://github.com/signinwithethereum/siwe-rs) implementations under the [@signinwithethereum](https://github.com/signinwithethereum) organisation. It runs against the same shared test-vector suite.
 
+[Report a security vulnerability privately](https://github.com/signinwithethereum/siwe-rb/blob/main/SECURITY.md).
+
 ## Installation
 
 ```ruby
